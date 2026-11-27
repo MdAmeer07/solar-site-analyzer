@@ -1,0 +1,476 @@
+<div class="data-page">
+  <header class="page-header">
+    <div>
+      <span class="si-label">Dataset Ingestion &amp; Registry</span>
+      <h1 class="si-page-title">Data Management</h1>
+      <p class="si-page-subtitle">
+        Validate and import CSV parcel datasets, filter the site registry, and export results.
+      </p>
+    </div>
+
+    <div class="header-actions">
+      <button type="button" class="si-btn si-btn-secondary si-btn-sm" (click)="downloadTemplateCsv()">
+        <app-icon name="download" [size]="14" />
+        <span>Download CSV Template</span>
+      </button>
+    </div>
+  </header>
+
+  <section class="import-grid">
+    <article class="si-surface import-card">
+      <div class="import-head">
+        <div>
+          <h2 class="si-module-title">Import Site Dataset</h2>
+          <p class="import-sub">UTF-8 CSV · max 10,000 rows · max 2 MB · upserts by <code class="mono">site_id</code></p>
+        </div>
+        <button type="button" class="si-btn si-btn-xs si-btn-ghost" (click)="schemaOpen.set(!schemaOpen())">
+          {{ schemaOpen() ? 'Hide Schema' : 'Schema Spec' }}
+        </button>
+      </div>
+
+      <ol class="stepper" aria-label="Import workflow progress">
+        <li [class.is-active]="importStep() >= 1" [class.is-current]="importStep() === 1">
+          <span>1</span> Select File
+        </li>
+        <li
+          [class.is-active]="importStep() >= 2 && !importFailed()"
+          [class.is-current]="importStep() === 2"
+          [class.is-error]="importStep() === 2 && importFailed()"
+        >
+          <span>2</span> Validate
+        </li>
+        <li [class.is-active]="importStep() >= 3 && !importFailed()" [class.is-current]="importStep() === 3">
+          <span>3</span> Review
+        </li>
+        <li
+          [class.is-active]="importStep() >= 4 && !importFailed()"
+          [class.is-current]="importStep() === 4"
+          [class.is-error]="importStep() === 4 && importFailed()"
+        >
+          <span>4</span> Upload
+        </li>
+        <li [class.is-active]="importStep() >= 5" [class.is-current]="importStep() === 5">
+          <span>5</span> Complete
+        </li>
+      </ol>
+
+      @if (schemaOpen()) {
+        <div class="schema-box">
+          <div class="si-label">Required CSV Columns (12)</div>
+          <div class="schema-cols mono">
+            @for (col of requiredColumns; track col) {
+              <span>{{ col }}</span>
+            }
+          </div>
+        </div>
+      }
+
+      <div
+        class="dropzone"
+        [class.is-dragover]="dragActive()"
+        (dragover)="onDragOver($event)"
+        (dragleave)="onDragLeave($event)"
+        (drop)="onDrop($event)"
+      >
+        <input
+          #filePicker
+          type="file"
+          accept=".csv,text/csv"
+          class="sr-only"
+          (change)="onFileInputChange($event)"
+        />
+        <div class="drop-icon" aria-hidden="true">
+          <app-icon name="upload" [size]="20" />
+        </div>
+        <div class="drop-copy">
+          @if (selectedFile(); as f) {
+            <strong>{{ f.name }}</strong>
+            <span class="mono">{{ (f.size / 1024) | number:'1.1-1' }} KB @if (previewRowCount() !== null) { · {{ previewRowCount() }} data rows }</span>
+          } @else {
+            <strong>Drag &amp; drop a CSV dataset here</strong>
+            <span>or browse for a UTF-8 file from your computer</span>
+          }
+        </div>
+        <div class="drop-actions">
+          <button type="button" class="si-btn si-btn-secondary si-btn-sm" (click)="filePicker.click()">
+            {{ selectedFile() ? 'Change File' : 'Browse CSV' }}
+          </button>
+          @if (selectedFile()) {
+            <button type="button" class="si-btn si-btn-ghost si-btn-sm" (click)="resetImport()">
+              Reset
+            </button>
+          }
+        </div>
+      </div>
+
+      @if (precheckIssues().length > 0) {
+        <div class="import-alert import-alert--error" role="alert">
+          <strong>Client Validation Failed</strong>
+          <ul>
+            @for (issue of precheckIssues(); track issue) {
+              <li>{{ issue }}</li>
+            }
+          </ul>
+        </div>
+      } @else if (precheckPassed() && !importResult()) {
+        <div class="review-strip">
+          <div class="review-info">
+            <span class="ok-dot" aria-hidden="true"></span>
+            <span>Pre-check passed: all 12 columns present ({{ previewRowCount() }} rows). Ready to import and score.</span>
+          </div>
+          <button
+            type="button"
+            class="si-btn si-btn-primary si-btn-sm"
+            [disabled]="uploading()"
+            (click)="confirmUpload()"
+          >
+            {{ uploading() ? 'Importing…' : 'Confirm & Import Dataset' }}
+          </button>
+        </div>
+      }
+
+      @if (uploading()) {
+        <div class="progress-wrap" role="progressbar" [attr.aria-valuenow]="uploadProgress()" aria-valuemin="0" aria-valuemax="100">
+          <div class="progress-bar" [style.width.%]="uploadProgress()"></div>
+        </div>
+      }
+
+      @if (importResult(); as res) {
+        @if (res.ok) {
+          <div class="import-alert import-alert--ok" role="status">
+            <div class="result-stats">
+              <div><span class="si-label">Processed</span><strong class="tabular-nums">{{ res.processed }}</strong></div>
+              <div><span class="si-label">Inserted</span><strong class="tabular-nums">{{ res.inserted }}</strong></div>
+              <div><span class="si-label">Updated</span><strong class="tabular-nums">{{ res.updated }}</strong></div>
+            </div>
+            <p class="result-msg">{{ res.message }}</p>
+          </div>
+        } @else {
+          <div class="import-alert import-alert--error" role="alert">
+            <strong>Import Rejected</strong>
+            <p>{{ res.message }}</p>
+            @if (res.details?.length) {
+              <ul class="detail-errors mono">
+                @for (d of res.details; track d) {
+                  <li>{{ d }}</li>
+                }
+              </ul>
+            }
+          </div>
+        }
+      }
+    </article>
+
+    <aside class="si-surface-recessed history-card">
+      <h2 class="si-module-title">Session Import Log</h2>
+      <p class="import-sub">Import outcomes recorded in this browser session</p>
+      @if (store.importHistory().length === 0) {
+        <div class="history-empty">No imports executed in this session yet.</div>
+      } @else {
+        <div class="history-list">
+          @for (entry of store.importHistory(); track entry.id) {
+            <div class="history-item" [class.is-err]="entry.status === 'error'">
+              <div class="history-top">
+                <strong class="truncate">{{ entry.filename }}</strong>
+                <span class="mono history-time">{{ entry.timestamp }}</span>
+              </div>
+              <div class="history-msg">{{ entry.message }}</div>
+            </div>
+          }
+        </div>
+      }
+    </aside>
+  </section>
+
+  <!-- SITE REGISTRY TABLE -->
+  <section class="si-surface table-section">
+    <div class="table-toolbar">
+      <div class="table-head-row">
+        <div class="table-title-group">
+          <h2 class="si-section-title">Site Registry</h2>
+          @if (store.loadState() === 'ready') {
+            <span class="count-pill tabular-nums">
+              {{ store.filteredSites().length }} of {{ store.sites().length }} sites
+            </span>
+          }
+        </div>
+
+        <div class="table-export-actions">
+          <button
+            type="button"
+            class="si-btn si-btn-secondary si-btn-xs"
+            [disabled]="store.loadState() !== 'ready' || store.filteredSites().length === 0"
+            (click)="store.exportFiltered('csv')"
+          >
+            <app-icon name="download" [size]="13" />
+            <span>Export CSV</span>
+          </button>
+          <button
+            type="button"
+            class="si-btn si-btn-secondary si-btn-xs"
+            [disabled]="store.loadState() !== 'ready' || store.filteredSites().length === 0"
+            (click)="store.exportFiltered('json')"
+          >
+            <app-icon name="download" [size]="13" />
+            <span>Export JSON</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="table-filters">
+        <label class="filter-ctrl filter-ctrl--search">
+          <span>Search</span>
+          <input
+            type="search"
+            class="si-input si-input-sm"
+            [ngModel]="store.filters().search"
+            (ngModelChange)="setSearch($event)"
+            placeholder="Name, region, or land type…"
+          />
+        </label>
+
+        <label class="filter-ctrl">
+          <span>Region</span>
+          <select
+            class="si-select si-select-sm"
+            [ngModel]="store.filters().region"
+            (ngModelChange)="setRegion($event)"
+          >
+            <option value="">All regions</option>
+            @for (r of store.regions(); track r) {
+              <option [value]="r">{{ r }}</option>
+            }
+          </select>
+        </label>
+
+        <label class="filter-ctrl">
+          <span>Land Type</span>
+          <select
+            class="si-select si-select-sm"
+            [ngModel]="store.filters().land_type"
+            (ngModelChange)="setLandType($event)"
+          >
+            <option value="">All types</option>
+            @for (lt of store.landTypes(); track lt) {
+              <option [value]="lt">{{ lt }}</option>
+            }
+          </select>
+        </label>
+
+        <label class="filter-ctrl">
+          <span>Tier</span>
+          <select
+            class="si-select si-select-sm"
+            [ngModel]="store.filters().tier"
+            (ngModelChange)="setTier($event)"
+          >
+            <option value="all">All tiers</option>
+            <option value="excellent">Excellent (≥ 80)</option>
+            <option value="good_plus">Good+ (≥ 60)</option>
+            <option value="fair_below">Fair &amp; below</option>
+          </select>
+        </label>
+
+        <label class="filter-ctrl filter-ctrl--num">
+          <span>Min Score</span>
+          <input
+            type="number"
+            min="0"
+            max="100"
+            class="si-input si-input-sm"
+            [ngModel]="store.filters().min_score"
+            (ngModelChange)="setMinScore($event)"
+            placeholder="0"
+          />
+        </label>
+
+        <label class="filter-ctrl filter-ctrl--num">
+          <span>Max Score</span>
+          <input
+            type="number"
+            min="0"
+            max="100"
+            class="si-input si-input-sm"
+            [ngModel]="store.filters().max_score"
+            (ngModelChange)="setMaxScore($event)"
+            placeholder="100"
+          />
+        </label>
+
+        @if (store.activeFilterCount() > 0) {
+          <button type="button" class="si-btn si-btn-xs si-btn-ghost clear-filters-btn" (click)="store.resetFilters()">
+            Clear ({{ store.activeFilterCount() }})
+          </button>
+        }
+      </div>
+    </div>
+
+    @if (store.loadState() === 'loading') {
+      <div class="table-state-pad">
+        <app-state-panel mode="loading" />
+      </div>
+    } @else if (store.loadState() === 'error') {
+      <div class="table-state-pad">
+        <app-state-panel
+          mode="error"
+          [message]="store.errorMessage()"
+          [connectionStatus]="store.connectionState()"
+          (retry)="store.loadPortfolio(true)"
+        />
+      </div>
+    } @else if (store.sites().length === 0) {
+      <div class="table-state-pad">
+        <app-state-panel mode="empty" [showImportAction]="false" />
+      </div>
+    } @else if (store.filteredSites().length === 0) {
+      <div class="table-state-pad">
+        <app-state-panel
+          mode="empty"
+          emptyTitle="No matching sites in registry"
+          emptyDescription="Adjust your search text, region, land type, or score range filters."
+          [showImportAction]="false"
+          [showClearFilterAction]="true"
+          (clearFilters)="store.resetFilters()"
+        />
+      </div>
+    } @else {
+      <div class="si-table-wrap">
+        <table class="si-table">
+          <thead>
+            <tr>
+              <th [attr.aria-sort]="ariaSort('site_name')">
+                <button type="button" class="sort-th" (click)="sortBy('site_name')">
+                  <span>Site</span>
+                  @if (isSorted('site_name')) {
+                    <app-icon [name]="store.filters().order === 'asc' ? 'arrow-up' : 'arrow-down'" [size]="12" />
+                  }
+                </button>
+              </th>
+              <th class="col-coords">Coordinates</th>
+              <th class="num" [attr.aria-sort]="ariaSort('area_sqm')">
+                <button type="button" class="sort-th sort-th-num" (click)="sortBy('area_sqm')">
+                  <span>Area / Cap.</span>
+                  @if (isSorted('area_sqm')) {
+                    <app-icon [name]="store.filters().order === 'asc' ? 'arrow-up' : 'arrow-down'" [size]="12" />
+                  }
+                </button>
+              </th>
+              <th class="num" [attr.aria-sort]="ariaSort('solar_irradiance_kwh')">
+                <button type="button" class="sort-th sort-th-num" (click)="sortBy('solar_irradiance_kwh')">
+                  <span>Irradiance</span>
+                  @if (isSorted('solar_irradiance_kwh')) {
+                    <app-icon [name]="store.filters().order === 'asc' ? 'arrow-up' : 'arrow-down'" [size]="12" />
+                  }
+                </button>
+              </th>
+              <th class="num" [attr.aria-sort]="ariaSort('grid_distance_km')">
+                <button type="button" class="sort-th sort-th-num" (click)="sortBy('grid_distance_km')">
+                  <span>Grid</span>
+                  @if (isSorted('grid_distance_km')) {
+                    <app-icon [name]="store.filters().order === 'asc' ? 'arrow-up' : 'arrow-down'" [size]="12" />
+                  }
+                </button>
+              </th>
+              <th class="num col-slope" [attr.aria-sort]="ariaSort('slope_degrees')">
+                <button type="button" class="sort-th sort-th-num" (click)="sortBy('slope_degrees')">
+                  <span>Slope</span>
+                  @if (isSorted('slope_degrees')) {
+                    <app-icon [name]="store.filters().order === 'asc' ? 'arrow-up' : 'arrow-down'" [size]="12" />
+                  }
+                </button>
+              </th>
+              <th class="num" [attr.aria-sort]="ariaSort('total_score')">
+                <button type="button" class="sort-th sort-th-num" (click)="sortBy('total_score')">
+                  <span>Suitability</span>
+                  @if (isSorted('total_score')) {
+                    <app-icon [name]="store.filters().order === 'asc' ? 'arrow-up' : 'arrow-down'" [size]="12" />
+                  }
+                </button>
+              </th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (site of pagedSites(); track site.site_id) {
+              <tr [class.is-selected]="store.selectedSiteId() === site.site_id">
+                <td>
+                  <button type="button" class="site-link" (click)="inspectSite(site.site_id)">
+                    <strong>{{ site.site_name }}</strong>
+                  </button>
+                  <div class="sub-cell">{{ site.region }} · {{ site.land_type }} · #{{ site.site_id }}</div>
+                </td>
+                <td class="mono coord-cell col-coords">{{ formatCoords(site.latitude, site.longitude) }}</td>
+                <td class="num tabular-nums">
+                  <div>{{ site.area_sqm | number }} m²</div>
+                  <div class="sub-cell">~{{ capacityMw(site.area_sqm) | number:'1.1-2' }} MW</div>
+                </td>
+                <td class="num mono">{{ site.solar_irradiance_kwh }} kWh</td>
+                <td class="num mono">{{ site.grid_distance_km }} km</td>
+                <td class="num mono col-slope">{{ site.slope_degrees }}°</td>
+                <td class="num">
+                  <app-tier-badge [score]="site.total_score" [category]="site.category" [showScore]="true" />
+                </td>
+                <td>
+                  <div class="row-actions">
+                    <button
+                      type="button"
+                      class="si-btn si-btn-xs"
+                      [class.si-btn-dark]="store.isComparing(site.site_id)"
+                      [class.si-btn-secondary]="!store.isComparing(site.site_id)"
+                      (click)="store.toggleCompare(site.site_id)"
+                    >
+                      {{ store.isComparing(site.site_id) ? 'Selected' : '+ Compare' }}
+                    </button>
+                    <button
+                      type="button"
+                      class="si-btn si-btn-xs si-btn-ghost"
+                      (click)="inspectSite(site.site_id)"
+                    >
+                      Map
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="pagination-bar">
+        <div class="page-size-ctrl">
+          <label for="rows-per-page">Rows per page</label>
+          <select
+            id="rows-per-page"
+            class="si-select si-select-sm"
+            [ngModel]="pageSize()"
+            (ngModelChange)="setPageSize($event)"
+          >
+            <option [value]="10">10</option>
+            <option [value]="25">25</option>
+            <option [value]="50">50</option>
+          </select>
+        </div>
+
+        <div class="page-nav tabular-nums">
+          <span>Page {{ pageIndex() + 1 }} of {{ totalPages() }}</span>
+          <button
+            type="button"
+            class="si-btn si-btn-xs si-btn-secondary"
+            [disabled]="pageIndex() === 0"
+            (click)="prevPage()"
+          >
+            Previous
+          </button>
+          <button
+            type="button"
+            class="si-btn si-btn-xs si-btn-secondary"
+            [disabled]="pageIndex() >= totalPages() - 1"
+            (click)="nextPage()"
+          >
+            Next
+          </button>
+        </div>
+      </div>
+    }
+  </section>
+</div>

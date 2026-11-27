@@ -1,0 +1,246 @@
+<div class="compare-page">
+  <header class="page-header">
+    <div>
+      <span class="si-label">Multi-Site Evaluation</span>
+      <h1 class="si-page-title">Site Comparison</h1>
+      <p class="si-page-subtitle">
+        Compare 2 to 4 candidate sites side-by-side across suitability criteria, physical metrics, and capacity.
+      </p>
+    </div>
+
+    @if (store.loadState() === 'ready') {
+      <div class="picker-bar">
+        <select
+          class="si-select si-select-sm site-picker"
+          [ngModel]="pickerSiteId()"
+          (ngModelChange)="pickerSiteId.set($event)"
+          [disabled]="store.compareIds().length >= 4"
+          aria-label="Select site to add to comparison"
+        >
+          <option value="">
+            {{ store.compareIds().length >= 4 ? 'Max 4 sites selected' : 'Add site to comparison…' }}
+          </option>
+          @for (s of availableToAdd(); track s.site_id) {
+            <option [value]="s.site_id">
+              {{ s.site_name }} ({{ s.region }} · {{ s.total_score !== null ? (s.total_score | number:'1.1-1') : '—' }})
+            </option>
+          }
+        </select>
+        <button
+          type="button"
+          class="si-btn si-btn-primary si-btn-sm"
+          [disabled]="!pickerSiteId() || store.compareIds().length >= 4"
+          (click)="addSelectedSite()"
+        >
+          Add Site
+        </button>
+        @if (store.compareIds().length > 0) {
+          <button type="button" class="si-btn si-btn-ghost si-btn-sm" (click)="store.clearCompare()">
+            Clear All
+          </button>
+        }
+      </div>
+    }
+  </header>
+
+  @if (store.loadState() === 'loading') {
+    <app-state-panel mode="loading" />
+  } @else if (store.loadState() === 'error') {
+    <app-state-panel
+      mode="error"
+      [message]="store.errorMessage()"
+      [connectionStatus]="store.connectionState()"
+      (retry)="store.loadPortfolio(true)"
+    />
+  } @else if (store.loadState() === 'empty') {
+    <app-state-panel mode="empty" />
+  } @else if (store.compareSites().length === 0) {
+    <div class="si-surface empty-compare">
+      <span class="si-label">No Sites Selected</span>
+      <h2>Select 2 to 4 sites for side-by-side analysis</h2>
+      <p>
+        Pick sites using the selector above, add candidates from
+        <a routerLink="/map">Map Explorer</a> or <a routerLink="/data">Data Management</a>, or load your current top 3 sites.
+      </p>
+      @if (store.sites().length >= 2) {
+        <button type="button" class="si-btn si-btn-primary" (click)="compareTopThree()">
+          Compare Top {{ store.sites().length >= 3 ? 3 : 2 }} Sites
+        </button>
+      }
+    </div>
+  } @else {
+    <section class="compare-top-grid">
+      <article class="si-surface radar-card">
+        <div class="card-head">
+          <h2 class="si-module-title">Criteria Profile Overlay</h2>
+          <p class="card-sub">Normalized sub-score comparison (0–100 scale)</p>
+        </div>
+        <app-echarts-box [option]="radarOption()" [height]="295" ariaLabel="Multi-site criteria radar chart" />
+      </article>
+
+      <div class="selected-cards">
+        @for (s of store.compareSites(); track s.site_id; let idx = $index) {
+          <article
+            class="si-surface candidate-card"
+            [style.--cand-color]="palette[idx % palette.length]"
+          >
+            <div class="cand-top">
+              <div>
+                <span class="si-label">{{ s.region }} · {{ s.land_type }}</span>
+                <h3 class="cand-title">{{ s.site_name }}</h3>
+              </div>
+              <button
+                type="button"
+                class="si-btn si-btn-xs si-btn-ghost close-cand-btn"
+                (click)="store.removeCompare(s.site_id)"
+                [attr.aria-label]="'Remove ' + s.site_name + ' from comparison'"
+              >
+                <app-icon name="close" [size]="14" />
+              </button>
+            </div>
+            <div class="cand-score-row">
+              <app-tier-badge [score]="s.total_score" [category]="s.category" [showScore]="true" />
+              <span class="mono cand-cap">~{{ capacityMw(s.area_sqm) | number:'1.1-2' }} MW</span>
+            </div>
+            <div class="cand-foot">
+              <span class="mono">{{ formatCoords(s.latitude, s.longitude) }}</span>
+              <button type="button" class="cand-link" (click)="inspectOnMap(s.site_id)">
+                <span>Inspect</span>
+                <app-icon name="arrow-right" [size]="12" />
+              </button>
+            </div>
+          </article>
+        }
+      </div>
+    </section>
+
+    @if (store.compareSites().length === 1) {
+      <div class="hint-strip">
+        Add at least one more site using the selector above to highlight relative performance differences.
+      </div>
+    }
+
+    <section class="si-surface matrix-card">
+      <div class="matrix-head">
+        <h2 class="si-section-title">Detailed Comparison Matrix</h2>
+        <span class="matrix-legend">
+          <app-icon name="star" [size]="13" />
+          <span>Highlights the strongest value per row</span>
+        </span>
+      </div>
+
+      <div class="si-table-wrap">
+        <table class="si-table compare-table">
+          <thead>
+            <tr>
+              <th>Metric</th>
+              @for (s of store.compareSites(); track s.site_id; let idx = $index) {
+                <th>
+                  <div class="col-head">
+                    <span class="col-dot" [style.background]="palette[idx % palette.length]"></span>
+                    <span>{{ s.site_name }}</span>
+                  </div>
+                </th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Overall Suitability</strong></td>
+              @for (s of store.compareSites(); track s.site_id) {
+                <td [class.is-best]="isBestNumeric(s, getScore, 'max')">
+                  <div class="val-cell">
+                    <app-tier-badge [score]="s.total_score" [category]="s.category" [showScore]="true" />
+                    @if (isBestNumeric(s, getScore, 'max')) {
+                      <span class="best-tag">Best</span>
+                    }
+                  </div>
+                </td>
+              }
+            </tr>
+            <tr>
+              <td>Region / Land Type</td>
+              @for (s of store.compareSites(); track s.site_id) {
+                <td>{{ s.region }} · {{ s.land_type }}</td>
+              }
+            </tr>
+            <tr>
+              <td>Indicative Capacity</td>
+              @for (s of store.compareSites(); track s.site_id) {
+                <td class="mono" [class.is-best]="isBestNumeric(s, getArea, 'max')">
+                  <span>~{{ capacityMw(s.area_sqm) | number:'1.2-2' }} MW</span>
+                  @if (isBestNumeric(s, getArea, 'max')) { <span class="best-tag">Best</span> }
+                </td>
+              }
+            </tr>
+            <tr>
+              <td>Solar Irradiance</td>
+              @for (s of store.compareSites(); track s.site_id) {
+                <td class="mono" [class.is-best]="isBestNumeric(s, getIrradiance, 'max')">
+                  <span>{{ s.solar_irradiance_kwh }} kWh/m²/day</span>
+                  @if (isBestNumeric(s, getIrradiance, 'max')) { <span class="best-tag">Best</span> }
+                </td>
+              }
+            </tr>
+            <tr>
+              <td>Land Area</td>
+              @for (s of store.compareSites(); track s.site_id) {
+                <td class="mono" [class.is-best]="isBestNumeric(s, getArea, 'max')">
+                  <span>{{ s.area_sqm | number }} m²</span>
+                  @if (isBestNumeric(s, getArea, 'max')) { <span class="best-tag">Best</span> }
+                </td>
+              }
+            </tr>
+            <tr>
+              <td>Grid Proximity <span class="dir-hint">(lower better)</span></td>
+              @for (s of store.compareSites(); track s.site_id) {
+                <td class="mono" [class.is-best]="isBestNumeric(s, getGrid, 'min')">
+                  <span>{{ s.grid_distance_km }} km</span>
+                  @if (isBestNumeric(s, getGrid, 'min')) { <span class="best-tag">Best</span> }
+                </td>
+              }
+            </tr>
+            <tr>
+              <td>Terrain Slope <span class="dir-hint">(lower better)</span></td>
+              @for (s of store.compareSites(); track s.site_id) {
+                <td class="mono" [class.is-best]="isBestNumeric(s, getSlope, 'min')">
+                  <span>{{ s.slope_degrees }}°</span>
+                  @if (isBestNumeric(s, getSlope, 'min')) { <span class="best-tag">Best</span> }
+                </td>
+              }
+            </tr>
+            <tr>
+              <td>Road Access <span class="dir-hint">(lower better)</span></td>
+              @for (s of store.compareSites(); track s.site_id) {
+                <td class="mono" [class.is-best]="isBestNumeric(s, getRoad, 'min')">
+                  <span>{{ s.road_distance_km }} km</span>
+                  @if (isBestNumeric(s, getRoad, 'min')) { <span class="best-tag">Best</span> }
+                </td>
+              }
+            </tr>
+            <tr>
+              <td>Elevation</td>
+              @for (s of store.compareSites(); track s.site_id) {
+                <td class="mono">{{ s.elevation_m | number }} m</td>
+              }
+            </tr>
+            <tr class="section-divider">
+              <td [attr.colspan]="store.compareSites().length + 1">Factor Sub-Scores (0–100)</td>
+            </tr>
+            @for (key of factorKeys; track key) {
+              <tr>
+                <td>{{ factorMeta[key].label }} Score</td>
+                @for (s of store.compareSites(); track s.site_id) {
+                  <td class="mono" [class.is-best]="isBestFactor(s, key)">
+                    <span>{{ s.scores ? (s.scores[key] | number:'1.1-1') : '—' }}</span>
+                    @if (isBestFactor(s, key)) { <span class="best-tag">Best</span> }
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  }
+</div>

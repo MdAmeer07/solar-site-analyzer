@@ -1,0 +1,258 @@
+<div class="overview-page">
+  <section class="page-header">
+    <div>
+      <div class="header-meta-row">
+        <span class="si-label">Portfolio Screening</span>
+        @if (store.lastUpdatedAt(); as updated) {
+          <span class="meta-chip mono">Scored {{ updated }}</span>
+        }
+      </div>
+      <h1 class="si-page-title">Solar Portfolio Briefing</h1>
+      <p class="si-page-subtitle">
+        Site suitability screening across candidate parcels using active irradiance, area, grid, slope, and road weights.
+      </p>
+    </div>
+
+    <div class="header-actions">
+      <a routerLink="/scoring" class="si-btn si-btn-secondary">Adjust Weights</a>
+      <a routerLink="/map" class="si-btn si-btn-primary">
+        <span>Open Map Explorer</span>
+        <app-icon name="arrow-right" [size]="15" />
+      </a>
+    </div>
+  </section>
+
+  @if (store.loadState() === 'loading') {
+    <app-state-panel mode="loading" />
+  } @else if (store.loadState() === 'error') {
+    <app-state-panel
+      mode="error"
+      [message]="store.errorMessage()"
+      [connectionStatus]="store.connectionState()"
+      (retry)="store.loadPortfolio(true)"
+    />
+  } @else if (store.loadState() === 'empty') {
+    <app-state-panel mode="empty" />
+  } @else {
+    <!-- Cohesive Telemetry Strip (one unified dark instrument bar) -->
+    <section class="briefing-strip" aria-label="Portfolio summary metrics">
+      <div class="briefing-cell briefing-cell--primary">
+        <div class="briefing-label">Average Suitability</div>
+        <div class="briefing-value tabular-nums">
+          {{ store.statistics()?.average_score !== null && store.statistics()?.average_score !== undefined ? (store.statistics()!.average_score | number:'1.1-1') : '—' }}
+          <span class="briefing-unit">/ 100</span>
+        </div>
+        <div class="briefing-sub tabular-nums">
+          @if (store.statistics()?.median_score !== null && store.statistics()?.median_score !== undefined) {
+            Median {{ store.statistics()!.median_score | number:'1.1-1' }} · σ {{ store.statistics()!.std_dev | number:'1.1-1' }}
+          } @else {
+            Awaiting scored sites
+          }
+        </div>
+      </div>
+
+      <div class="briefing-cell">
+        <div class="briefing-label">Excellent Tier (≥ 80)</div>
+        <div class="briefing-value tabular-nums">
+          {{ excellentStats().count }}
+          <span class="briefing-unit">({{ excellentStats().pct }}%)</span>
+        </div>
+        <div class="briefing-meter" aria-hidden="true">
+          <div class="briefing-meter-fill" [style.width.%]="excellentStats().pct"></div>
+        </div>
+      </div>
+
+      <div class="briefing-cell">
+        <div class="briefing-label">Candidate Parcels</div>
+        <div class="briefing-value tabular-nums">{{ store.statistics()?.total_sites ?? store.sites().length }}</div>
+        <div class="briefing-sub tabular-nums">
+          {{ store.statistics()?.scored_sites ?? 0 }} scored · {{ store.regions().length }} region(s)
+        </div>
+      </div>
+
+      <div class="briefing-cell">
+        <div class="briefing-label">Top-Ranked Location</div>
+        @if (topSite(); as best) {
+          <div class="briefing-value tabular-nums">
+            {{ best.total_score !== null ? (best.total_score | number:'1.1-1') : '—' }}
+            <span class="briefing-unit">/ 100</span>
+          </div>
+          <button type="button" class="briefing-link" (click)="inspectSite(best.site_id)">
+            <span class="truncate">{{ best.site_name }}</span>
+            <app-icon name="arrow-right" [size]="13" />
+          </button>
+        } @else {
+          <div class="briefing-value tabular-nums">—</div>
+        }
+      </div>
+    </section>
+
+    <!-- Primary Spatial + Score Distribution Stage -->
+    <section class="stage-grid">
+      <article class="si-surface module module--geo">
+        <header class="module-head">
+          <div>
+            <h2 class="si-module-title">Geographic Distribution</h2>
+            <p class="module-sub">Select any marker to open its 5-factor breakdown in Map Explorer</p>
+          </div>
+          <a routerLink="/map" class="si-btn si-btn-secondary si-btn-xs">
+            <span>Full Map</span>
+            <app-icon name="arrow-right" [size]="13" />
+          </a>
+        </header>
+        <div class="mini-map-wrap">
+          <div #miniMapHost class="mini-map" aria-label="Geographic distribution of solar sites"></div>
+        </div>
+        <div class="mini-legend">
+          <span><i class="dot dot--excellent"></i>Excellent (80+)</span>
+          <span><i class="dot dot--good"></i>Good (60–79)</span>
+          <span><i class="dot dot--fair"></i>Fair (40–59)</span>
+          <span><i class="dot dot--poor"></i>Poor (&lt;40)</span>
+        </div>
+      </article>
+
+      <aside class="si-surface-recessed module module--distribution">
+        <header class="module-head">
+          <div>
+            <h2 class="si-module-title">Score Distribution &amp; Factor Means</h2>
+            <p class="module-sub">10-point score bands and unweighted factor averages (0–100)</p>
+          </div>
+          <a routerLink="/analytics" class="si-btn si-btn-ghost si-btn-xs">
+            <span>Analytics</span>
+            <app-icon name="arrow-right" [size]="13" />
+          </a>
+        </header>
+
+        <app-echarts-box
+          [option]="histogramOption()"
+          [height]="175"
+          ariaLabel="Suitability score distribution histogram"
+        />
+
+        <div class="category-pills">
+          @for (item of store.statistics()?.category_distribution ?? []; track item.category) {
+            @if (item.count > 0) {
+              <div class="cat-chip">
+                <span class="cat-dot" [style.background]="categoryColor(item.category)"></span>
+                <span class="cat-name">{{ item.category }}</span>
+                <strong class="tabular-nums">{{ item.count }}</strong>
+              </div>
+            }
+          }
+        </div>
+
+        <div class="factor-bars">
+          @for (key of factorKeys; track key) {
+            @let avg = store.statistics()?.factor_averages?.[key];
+            <div class="factor-row">
+              <div class="factor-row-head">
+                <span>{{ factorMeta[key].label }}</span>
+                <span class="mono">{{ avg !== null && avg !== undefined ? (avg | number:'1.1-1') : '—' }}</span>
+              </div>
+              <div class="factor-track">
+                <div class="factor-fill" [style.width.%]="avg ?? 0"></div>
+              </div>
+            </div>
+          }
+        </div>
+      </aside>
+    </section>
+
+    <!-- Bottom Band: Top Shortlist Table + Regional & Weight Profile -->
+    <section class="stage-grid">
+      <article class="si-surface module module--top">
+        <header class="module-head">
+          <div>
+            <h2 class="si-module-title">Top Candidate Shortlist</h2>
+            <p class="module-sub">Highest-scoring sites under active weights (capacity indicative at 1 MW / 10,000 m²)</p>
+          </div>
+          <a routerLink="/data" class="si-btn si-btn-secondary si-btn-xs">
+            All {{ store.sites().length }} Sites
+          </a>
+        </header>
+
+        <div class="si-table-wrap">
+          <table class="si-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Site</th>
+                <th class="num">Irradiance · Cap.</th>
+                <th class="num">Suitability</th>
+                <th>Compare</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (site of topSites(); track site.site_id; let idx = $index) {
+                <tr>
+                  <td class="mono rank-cell">{{ idx + 1 }}</td>
+                  <td>
+                    <button type="button" class="site-link-btn" (click)="inspectSite(site.site_id)">
+                      <strong>{{ site.site_name }}</strong>
+                    </button>
+                    <div class="cell-sub">{{ site.region }} · {{ site.land_type }}</div>
+                  </td>
+                  <td class="num mono">
+                    <div>{{ site.solar_irradiance_kwh | number:'1.1-2' }} kWh</div>
+                    <div class="cell-sub">~{{ capacityMw(site.area_sqm) | number:'1.1-2' }} MW</div>
+                  </td>
+                  <td class="num">
+                    <app-tier-badge [score]="site.total_score" [category]="site.category" [showScore]="true" />
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      class="si-btn si-btn-xs"
+                      [class.si-btn-dark]="store.isComparing(site.site_id)"
+                      [class.si-btn-secondary]="!store.isComparing(site.site_id)"
+                      (click)="store.toggleCompare(site.site_id)"
+                    >
+                      {{ store.isComparing(site.site_id) ? 'Selected' : '+ Compare' }}
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="si-surface module module--region">
+        <header class="module-head">
+          <div>
+            <h2 class="si-module-title">Regional Benchmark &amp; Profile</h2>
+            <p class="module-sub">Average vs. peak suitability score by region</p>
+          </div>
+          <div class="inline-legend">
+            <span><i class="dot dot--excellent"></i>Avg</span>
+            <span><i class="dot dot--accent"></i>Max</span>
+          </div>
+        </header>
+
+        <app-echarts-box
+          [option]="regionalOption()"
+          [height]="210"
+          ariaLabel="Regional solar suitability comparison"
+        />
+
+        <div class="profile-footer">
+          <div class="si-label">Active Criteria Weights</div>
+          <div class="weight-pills">
+            @for (key of factorKeys; track key) {
+              <span class="weight-pill tabular-nums">
+                {{ factorMeta[key].shortLabel }}
+                <strong>{{ store.activeWeights()[key] * 100 | number:'1.0-0' }}%</strong>
+              </span>
+            }
+          </div>
+          <div class="profile-links">
+            <a routerLink="/compare" class="si-btn si-btn-ghost si-btn-xs">
+              Site Comparison ({{ store.compareIds().length }}/4)
+            </a>
+            <a routerLink="/data" class="si-btn si-btn-ghost si-btn-xs">Import CSV</a>
+          </div>
+        </div>
+      </article>
+    </section>
+  }
+</div>

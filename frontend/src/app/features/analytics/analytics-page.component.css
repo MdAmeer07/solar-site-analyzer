@@ -1,0 +1,143 @@
+.analytics-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--si-space-4);
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--si-space-4);
+  flex-wrap: wrap;
+}
+
+.header-actions {
+  display: flex;
+  gap: var(--si-space-2);
+  flex-wrap: wrap;
+}
+
+.filter-bar {
+  padding: 12px 16px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.filter-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ctrl-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.6875rem;
+  font-weight: var(--si-weight-semibold);
+  color: var(--si-text-secondary);
+}
+
+.filter-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--si-text-sm);
+  color: var(--si-text-secondary);
+}
+
+.telemetry-ribbon {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  background: var(--si-bg-dark);
+  color: var(--si-text-on-dark);
+  border-radius: var(--si-radius-lg);
+  padding: 14px 18px;
+  gap: 12px;
+}
+
+.tel-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-right: 1px solid var(--si-border-dark);
+  padding-right: 12px;
+}
+
+.tel-cell:last-child {
+  border-right: none;
+}
+
+.tel-label {
+  font-size: 0.6875rem;
+  font-weight: var(--si-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--si-text-on-dark-muted);
+}
+
+.sigma-sym {
+  text-transform: none;
+}
+
+.tel-cell strong {
+  font-size: 1.25rem;
+  color: #ffffff;
+}
+
+.charts-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--si-space-4);
+}
+
+.chart-card {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.span-7 {
+  grid-column: span 7;
+}
+.span-5 {
+  grid-column: span 5;
+}
+.span-6 {
+  grid-column: span 6;
+}
+
+.chart-sub {
+  margin: 2px 0 0;
+  font-size: var(--si-text-xs);
+  color: var(--si-text-secondary);
+}
+
+@media (max-width: 1100px) {
+  .span-7,
+  .span-5,
+  .span-6 {
+    grid-column: span 12;
+  }
+  .telemetry-ribbon {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .telemetry-ribbon {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tel-cell {
+    border-right: none;
+  }
+  .chart-card {
+    padding: var(--si-space-4);
+  }
+}

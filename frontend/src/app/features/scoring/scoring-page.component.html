@@ -1,0 +1,270 @@
+<div class="scoring-page">
+  <header class="page-header">
+    <div>
+      <span class="si-label">Multi-Criteria Decision Model</span>
+      <h1 class="si-page-title">Scoring Configuration</h1>
+      <p class="si-page-subtitle">
+        Calibrate factor weights for site suitability screening. Weights must sum to 100%.
+      </p>
+    </div>
+
+    <div class="header-badges">
+      @if (hasUnsavedChanges()) {
+        <span class="unsaved-pill">Unsaved draft</span>
+      }
+      <span
+        class="total-pill tabular-nums"
+        [class.is-valid]="isValidTotal()"
+        [class.is-invalid]="!isValidTotal()"
+      >
+        Total: {{ totalPercent() | number:'1.0-1' }}%
+      </span>
+    </div>
+  </header>
+
+  @if (store.loadState() === 'loading') {
+    <app-state-panel mode="loading" />
+  } @else if (store.loadState() === 'error') {
+    <app-state-panel
+      mode="error"
+      [message]="store.errorMessage()"
+      [connectionStatus]="store.connectionState()"
+      (retry)="store.loadPortfolio(true)"
+    />
+  } @else {
+    <div class="scoring-grid">
+      <section class="criteria-col">
+        <!-- Combined Allocation Bar + Controls -->
+        <div class="si-surface allocation-panel">
+          <div class="allocation-head">
+            <span class="si-label">Draft Weight Split</span>
+            <div class="allocation-legend">
+              @for (seg of allocationSegments(); track seg.key) {
+                <span class="alloc-item tabular-nums">
+                  <i class="alloc-dot" [style.background]="seg.color"></i>
+                  {{ seg.label }} {{ seg.pct }}%
+                </span>
+              }
+            </div>
+          </div>
+
+          <div class="allocation-bar" aria-hidden="true">
+            @for (seg of allocationSegments(); track seg.key) {
+              @if (seg.widthPct > 0) {
+                <div
+                  class="allocation-segment"
+                  [style.width.%]="seg.widthPct"
+                  [style.background]="seg.color"
+                ></div>
+              }
+            }
+          </div>
+
+          <div class="toolbar-strip">
+            <label class="toggle-label">
+              <input
+                type="checkbox"
+                [ngModel]="autoBalance()"
+                (ngModelChange)="autoBalance.set($event)"
+              />
+              <span>Auto-balance remaining weights to 100%</span>
+            </label>
+            <div class="toolbar-btns">
+              @if (!isValidTotal()) {
+                <button type="button" class="si-btn si-btn-xs si-btn-primary" (click)="normalizeTo100()">
+                  Scale to 100%
+                </button>
+              }
+              <button type="button" class="si-btn si-btn-xs si-btn-secondary" (click)="resetDefaults()">
+                Reset Defaults
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Unified Factor Table/Rows -->
+        <div class="si-surface criteria-ledger">
+          @for (key of factorKeys; track key) {
+            @let meta = factorMeta[key];
+            @let delta = deltaFromSaved(key);
+            <div class="criterion-row">
+              <div class="criterion-head">
+                <div class="criterion-title-wrap">
+                  <span class="factor-swatch" [style.background]="factorColors[key]" aria-hidden="true"></span>
+                  <div>
+                    <div class="criterion-title-row">
+                      <h2 class="si-module-title">{{ meta.label }}</h2>
+                      <span class="unit-tag mono">{{ meta.unit }}</span>
+                    </div>
+                    <p class="criterion-desc">{{ meta.description }}</p>
+                  </div>
+                </div>
+
+                <div class="weight-input-box">
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="1"
+                    class="si-input si-input-sm pct-input mono"
+                    [ngModel]="draftPct()[key]"
+                    (ngModelChange)="onWeightChange(key, $event)"
+                    [attr.aria-label]="meta.label + ' weight percentage'"
+                  />
+                  <span class="pct-sym">%</span>
+                </div>
+              </div>
+
+              <div class="slider-row">
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="1"
+                  class="si-slider"
+                  [ngModel]="draftPct()[key]"
+                  (ngModelChange)="onWeightChange(key, $event)"
+                  [attr.aria-label]="meta.label + ' weight slider'"
+                />
+              </div>
+
+              <div class="criterion-foot">
+                <span class="rule-note">{{ meta.ruleSummary }}</span>
+                <div class="saved-vs-draft tabular-nums">
+                  <span>Saved: {{ savedPercent(key) }}%</span>
+                  @if (delta !== 0) {
+                    <span class="delta-badge" [class.is-pos]="delta > 0" [class.is-neg]="delta < 0">
+                      {{ delta > 0 ? '+' : '' }}{{ delta }}%
+                    </span>
+                  }
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+      </section>
+
+      <aside class="impact-col">
+        <div class="si-surface impact-panel">
+          <div class="impact-head">
+            <span class="si-label">Projected Outcome</span>
+            <h2 class="si-section-title">Portfolio Simulation</h2>
+            <p class="impact-sub">
+              Estimate how draft weights shift suitability averages and top rankings before saving.
+            </p>
+          </div>
+
+          @if (!isValidTotal()) {
+            <div class="validation-alert" role="alert">
+              Weights sum to <strong>{{ totalPercent() | number:'1.0-1' }}%</strong>.
+              Adjust sliders or click <strong>Scale to 100%</strong> to preview or save.
+            </div>
+          } @else {
+            <div class="impact-metrics">
+              <div class="im-box">
+                <span class="si-label">Projected Mean</span>
+                <strong class="tabular-nums">{{ simulatedImpact().mean | number:'1.1-1' }}</strong>
+                @if (simulatedImpact().deltaMean !== null) {
+                  <span class="im-delta tabular-nums">
+                    {{ simulatedImpact().deltaMean! >= 0 ? '+' : '' }}{{ simulatedImpact().deltaMean | number:'1.2-2' }} vs current
+                  </span>
+                }
+              </div>
+              <div class="im-box">
+                <span class="si-label">Excellent (≥ 80)</span>
+                <strong class="tabular-nums">{{ simulatedImpact().excellent }}</strong>
+                <span class="im-delta">of {{ store.sites().length }} sites</span>
+              </div>
+            </div>
+
+            <div class="top-preview">
+              <div class="si-label">Projected Top 5 Sites</div>
+              <div class="top-preview-list">
+                @for (item of simulatedImpact().topFive; track item.site.site_id; let idx = $index) {
+                  <div class="tp-row">
+                    <span class="mono tp-rank">#{{ idx + 1 }}</span>
+                    <span class="tp-name">{{ item.site.site_name }}</span>
+                    <app-tier-badge [score]="item.newScore" [showScore]="true" />
+                  </div>
+                }
+              </div>
+            </div>
+          }
+
+          <div class="action-stack">
+            <button
+              type="button"
+              class="si-btn si-btn-secondary"
+              [disabled]="!isValidTotal() || submitting()"
+              (click)="previewScores()"
+            >
+              {{ submitting() ? 'Calculating…' : 'Preview Portfolio Scores' }}
+            </button>
+            <button
+              type="button"
+              class="si-btn si-btn-primary"
+              [disabled]="!isValidTotal() || submitting()"
+              (click)="requestSave()"
+            >
+              Save &amp; Recalculate Portfolio
+            </button>
+          </div>
+
+          @if (feedbackMessage()) {
+            <div
+              class="feedback-box"
+              [class.feedback-ok]="feedbackTone() === 'success'"
+              [class.feedback-err]="feedbackTone() === 'error'"
+              role="status"
+            >
+              {{ feedbackMessage() }}
+            </div>
+          }
+        </div>
+      </aside>
+    </div>
+  }
+
+  @if (confirmPersistOpen()) {
+    <div class="modal-backdrop" (click)="confirmPersistOpen.set(false)">
+      <div
+        class="modal-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="confirm-save-title"
+        (click)="$event.stopPropagation()"
+      >
+        <div class="modal-head">
+          <div>
+            <span class="si-label">Confirm Recalculation</span>
+            <h2 id="confirm-save-title">Save new scoring weights?</h2>
+          </div>
+          <button
+            type="button"
+            class="si-btn si-btn-ghost si-btn-sm close-icon-btn"
+            (click)="confirmPersistOpen.set(false)"
+            aria-label="Close confirmation dialog"
+          >
+            <app-icon name="close" [size]="16" />
+          </button>
+        </div>
+        <p class="modal-copy">
+          This sets these weights as the active portfolio model and recalculates suitability scores across all {{ store.sites().length }} sites.
+        </p>
+        <div class="modal-weights-grid mono">
+          @for (key of factorKeys; track key) {
+            <div>{{ factorMeta[key].shortLabel }}: <strong>{{ draftPct()[key] }}%</strong></div>
+          }
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="si-btn si-btn-secondary" (click)="confirmPersistOpen.set(false)">
+            Cancel
+          </button>
+          <button type="button" class="si-btn si-btn-primary" (click)="confirmSave()">
+            Confirm &amp; Save
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+</div>

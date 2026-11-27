@@ -1,0 +1,181 @@
+<a href="#main-content" class="skip-link">Skip to main content</a>
+
+<div class="app-shell">
+  @if (mobileNavOpen()) {
+    <div class="nav-backdrop" (click)="closeMobileNav()" aria-hidden="true"></div>
+  }
+
+  <!-- Deep Pine Cartographic Navigation Rail -->
+  <aside
+    id="primary-sidebar"
+    class="sidebar"
+    [class.is-open]="mobileNavOpen()"
+    aria-label="Primary navigation"
+  >
+    <div class="brand-block">
+      <a routerLink="/overview" class="brand-link" (click)="closeMobileNav()">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 32 32" fill="none">
+            <rect width="32" height="32" rx="6" fill="#1A2A24" stroke="rgba(196,223,125,0.38)" />
+            <circle cx="16" cy="16" r="5.5" fill="#C4DF7D" />
+            <path
+              d="M16 4.5v3.5M16 24v3.5M4.5 16H8M24 16h3.5M7.9 7.9l2.5 2.5M21.6 21.6l2.5 2.5M24.1 7.9l-2.5 2.5M10.4 21.6l-2.5 2.5"
+              stroke="#B85D0B"
+              stroke-width="2"
+              stroke-linecap="round"
+            />
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <span class="brand-title">SOLAR INTELLIGENCE</span>
+          <span class="brand-subtitle">Site Suitability Workbench</span>
+        </div>
+      </a>
+      <button
+        type="button"
+        class="sidebar-close"
+        (click)="closeMobileNav()"
+        aria-label="Close navigation menu"
+      >
+        <app-icon name="close" [size]="18" />
+      </button>
+    </div>
+
+    <div class="nav-section-label">Workbench</div>
+    <nav class="nav-list">
+      @for (item of navItems; track item.path) {
+        <a
+          [routerLink]="item.path"
+          routerLinkActive="is-active"
+          class="nav-item"
+          (click)="closeMobileNav()"
+        >
+          <span class="nav-icon" aria-hidden="true">
+            <app-icon [name]="item.icon" [size]="17" [strokeWidth]="1.75" />
+          </span>
+          <span class="nav-text">{{ item.label }}</span>
+          @if (item.icon === 'compare' && store.compareIds().length > 0) {
+            <span class="nav-count tabular-nums">{{ store.compareIds().length }}/4</span>
+          }
+        </a>
+      }
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="telemetry-card">
+        <div class="telemetry-row">
+          <span class="telemetry-label">Data Service</span>
+          <span
+            class="conn-pill"
+            [class.conn-pill--ok]="store.connectionState() === 'connected'"
+            [class.conn-pill--warn]="store.connectionState() === 'degraded' || store.connectionState() === 'checking'"
+            [class.conn-pill--err]="store.connectionState() === 'offline'"
+          >
+            <span class="conn-dot" aria-hidden="true"></span>
+            @switch (store.connectionState()) {
+              @case ('connected') { Connected }
+              @case ('degraded') { Degraded }
+              @case ('offline') { Offline }
+              @default { Checking }
+            }
+          </span>
+        </div>
+        <div class="telemetry-row">
+          <span class="telemetry-label">Weights</span>
+          <span class="telemetry-val mono">{{ weightsSummary }}</span>
+        </div>
+        <button
+          type="button"
+          class="key-trigger"
+          (click)="store.apiKeyModalOpen.set(true)"
+        >
+          <app-icon name="key" [size]="13" />
+          <span>{{ store.apiKey() ? 'API Key Active' : 'Configure API Key' }}</span>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Workspace Column -->
+  <div class="workspace">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button
+          type="button"
+          class="menu-btn"
+          (click)="toggleMobileNav()"
+          [attr.aria-expanded]="mobileNavOpen()"
+          aria-controls="primary-sidebar"
+          aria-label="Open navigation menu"
+        >
+          <app-icon name="menu" [size]="19" />
+        </button>
+        <div class="crumb">
+          <span class="crumb-root">Solar Intelligence</span>
+          <span class="crumb-sep" aria-hidden="true">/</span>
+          <span class="crumb-current">{{ activeSectionLabel }}</span>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        @if (store.loadState() === 'ready') {
+          <span class="topbar-stat tabular-nums">
+            <strong>{{ store.sites().length }}</strong> sites
+            @if (store.previewMode()) {
+              <span class="preview-chip">Simulation</span>
+            }
+          </span>
+        }
+        <button
+          type="button"
+          class="si-btn si-btn-secondary si-btn-sm refresh-btn"
+          [disabled]="store.loadState() === 'loading' || store.refreshing()"
+          (click)="store.loadPortfolio(false)"
+          aria-label="Refresh portfolio data"
+        >
+          <span class="refresh-icon" [class.spin]="store.refreshing()">
+            <app-icon name="refresh" [size]="14" />
+          </span>
+          <span class="refresh-label">{{ store.refreshing() ? 'Syncing…' : 'Refresh' }}</span>
+        </button>
+        @if (!isMapRoute && !isOverviewRoute) {
+          <a routerLink="/map" class="si-btn si-btn-primary si-btn-sm map-cta-btn">
+            Map Explorer
+          </a>
+        }
+      </div>
+    </header>
+
+    @if (store.previewMode()) {
+      <div class="preview-banner" role="status">
+        <div class="preview-banner-copy">
+          <span class="preview-dot" aria-hidden="true"></span>
+          <span>
+            <strong>Simulation Active:</strong>
+            @if (store.previewPolygon()) {
+              Showing {{ store.sites().length }} site(s) inside custom polygon ({{ store.previewAreaKm2() | number:'1.1-2' }} km²) using draft weights.
+            } @else {
+              Showing simulated scores with unsaved weights ({{ weightsSummary }}). Saved portfolio scores are unchanged.
+            }
+          </span>
+        </div>
+        <div class="preview-banner-actions">
+          <button
+            type="button"
+            class="si-btn si-btn-xs si-btn-secondary"
+            (click)="store.exitPreviewMode()"
+          >
+            Revert to Saved
+          </button>
+        </div>
+      </div>
+    }
+
+    <main id="main-content" tabindex="-1" class="main-view" [class.main-view--map]="isMapRoute">
+      <router-outlet />
+    </main>
+  </div>
+</div>
+
+<app-api-key-dialog />
+<app-toast-container />

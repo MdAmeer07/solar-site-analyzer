@@ -1,0 +1,529 @@
+<div class="map-page">
+  <h1 class="sr-only">Solar Map Explorer</h1>
+  @if (store.loadState() === 'loading') {
+    <app-state-panel mode="loading" />
+  } @else if (store.loadState() === 'error') {
+    <app-state-panel
+      mode="error"
+      [message]="store.errorMessage()"
+      [connectionStatus]="store.connectionState()"
+      (retry)="store.loadPortfolio(true)"
+    />
+  } @else {
+    <div #mapShell class="explorer-workspace" [class.is-fullscreen]="isFullscreen()">
+      <!-- GEOSPATIAL MAP WORKSPACE -->
+      <section class="map-column" aria-label="Interactive solar site map">
+        <!-- Docked Map Control Strip (clean bar, zero collision at 360px) -->
+        <div class="map-toolbar">
+          <div class="toolbar-primary">
+            <div class="search-box">
+              <app-icon name="search" [size]="15" />
+              <input
+                type="search"
+                class="search-input"
+                [ngModel]="store.filters().search"
+                (ngModelChange)="setSearch($event)"
+                placeholder="Search site, region, land type…"
+                aria-label="Search sites on map"
+              />
+            </div>
+
+            <div class="tier-chips" role="group" aria-label="Suitability tier quick filter">
+              <button
+                type="button"
+                class="tier-chip"
+                [class.is-active]="store.filters().tier === 'all'"
+                (click)="setTier('all')"
+              >
+                All
+              </button>
+              <button
+                type="button"
+                class="tier-chip"
+                [class.is-active]="store.filters().tier === 'excellent'"
+                (click)="setTier('excellent')"
+              >
+                Excellent ≥80
+              </button>
+              <button
+                type="button"
+                class="tier-chip"
+                [class.is-active]="store.filters().tier === 'good_plus'"
+                (click)="setTier('good_plus')"
+              >
+                Good+ ≥60
+              </button>
+              <button
+                type="button"
+                class="tier-chip"
+                [class.is-active]="store.filters().tier === 'fair_below'"
+                (click)="setTier('fair_below')"
+              >
+                Fair &amp; Below
+              </button>
+            </div>
+          </div>
+
+          <div class="toolbar-tools">
+            <button
+              type="button"
+              class="map-tool-btn"
+              [class.is-active]="drawMode()"
+              (click)="toggleDrawMode()"
+              title="Draw custom polygon area"
+            >
+              <app-icon name="polygon" [size]="14" />
+              <span>{{ drawMode() ? 'Drawing…' : 'Draw Area' }}</span>
+            </button>
+
+            <button
+              type="button"
+              class="map-tool-btn"
+              [class.is-active]="clusteringEnabled()"
+              (click)="toggleClustering()"
+              title="Toggle marker clustering"
+            >
+              <app-icon name="cluster" [size]="14" />
+              <span>Cluster</span>
+            </button>
+
+            <div class="layer-control">
+              <button
+                type="button"
+                class="map-tool-btn"
+                [class.is-active]="layerMenuOpen()"
+                (click)="layerMenuOpen.set(!layerMenuOpen())"
+                aria-haspopup="true"
+                [attr.aria-expanded]="layerMenuOpen()"
+              >
+                <app-icon name="layers" [size]="14" />
+                <span>Layers</span>
+              </button>
+              @if (layerMenuOpen()) {
+                <div class="layer-popover" role="menu">
+                  <div class="popover-title">Basemap Layer</div>
+                  @for (layer of basemaps; track layer.id) {
+                    <button
+                      type="button"
+                      role="menuitemradio"
+                      [attr.aria-checked]="activeBasemap() === layer.id"
+                      class="layer-option"
+                      [class.is-selected]="activeBasemap() === layer.id"
+                      (click)="selectBasemap(layer.id)"
+                    >
+                      <span class="radio-dot" aria-hidden="true"></span>
+                      <span>{{ layer.label }}</span>
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+
+            <button
+              type="button"
+              class="map-tool-btn map-tool-icon"
+              (click)="toggleFullscreen()"
+              [attr.aria-label]="isFullscreen() ? 'Exit fullscreen' : 'Enter fullscreen'"
+              title="Toggle fullscreen"
+            >
+              <app-icon name="fullscreen" [size]="15" />
+            </button>
+          </div>
+        </div>
+
+        <div class="map-stage" [class.gis-muted]="activeBasemap() === 'positron'">
+          <div #mapCanvas class="map-canvas" [class.draw-cursor]="drawMode()"></div>
+
+          @if (drawMode()) {
+            <div class="draw-hud" role="region" aria-label="Custom polygon drawing controls">
+              <span class="draw-hud-info">
+                <strong>Custom Polygon:</strong> Click map to place vertices ({{ draftPolygon().length }} placed)
+              </span>
+              <div class="draw-hud-actions">
+                <button
+                  type="button"
+                  class="si-btn si-btn-xs si-btn-secondary"
+                  [disabled]="draftPolygon().length === 0"
+                  (click)="undoPolygonPoint()"
+                >
+                  Undo
+                </button>
+                <button
+                  type="button"
+                  class="si-btn si-btn-xs si-btn-primary"
+                  [disabled]="draftPolygon().length < 3 || analyzingPolygon()"
+                  (click)="analyzeDrawnPolygon()"
+                >
+                  {{ analyzingPolygon() ? 'Analyzing…' : 'Analyze Area' }}
+                </button>
+                <button type="button" class="si-btn si-btn-xs si-btn-ghost on-dark-ghost" (click)="cancelDrawing()">
+                  Cancel
+                </button>
+              </div>
+            </div>
+          }
+
+          <div class="float-bottom-left">
+            <div class="legend-panel">
+              <button
+                type="button"
+                class="legend-toggle"
+                (click)="legendOpen.set(!legendOpen())"
+                [attr.aria-expanded]="legendOpen()"
+              >
+                <span>Legend</span>
+                <app-icon [name]="legendOpen() ? 'minus' : 'plus'" [size]="13" />
+              </button>
+              @if (legendOpen()) {
+                <div class="legend-items">
+                  <span><i class="swatch swatch--excellent"></i>Excellent (80–100)</span>
+                  <span><i class="swatch swatch--good"></i>Good (60–79)</span>
+                  <span><i class="swatch swatch--fair"></i>Fair (40–59)</span>
+                  <span><i class="swatch swatch--poor"></i>Poor (&lt;40)</span>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="float-bottom-right">
+            <div class="zoom-stack" role="group" aria-label="Map zoom controls">
+              <button type="button" class="zoom-btn" (click)="zoomIn()" aria-label="Zoom in">
+                <app-icon name="plus" [size]="15" />
+              </button>
+              <button type="button" class="zoom-btn" (click)="zoomOut()" aria-label="Zoom out">
+                <app-icon name="minus" [size]="15" />
+              </button>
+              <button
+                type="button"
+                class="zoom-btn"
+                (click)="resetExtent()"
+                aria-label="Fit all visible sites"
+                title="Fit all visible sites"
+              >
+                <app-icon name="target" [size]="15" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CONTEXTUAL SITE EXPLORER & INSPECTOR SIDEBAR -->
+      <aside class="explorer-panel si-surface" aria-label="Site explorer and details">
+        @if (store.selectedSite(); as site) {
+          <div class="inspector">
+            <div class="inspector-nav">
+              <button
+                type="button"
+                class="si-btn si-btn-ghost si-btn-xs"
+                (click)="store.clearSelection()"
+              >
+                <app-icon name="arrow-left" [size]="13" />
+                <span>All Sites ({{ store.filteredSites().length }})</span>
+              </button>
+              <button
+                type="button"
+                class="si-btn si-btn-secondary si-btn-xs"
+                (click)="centerSelected()"
+              >
+                Center Map
+              </button>
+            </div>
+
+            <div class="inspector-hero">
+              <div class="inspector-title-row">
+                <div>
+                  <span class="si-label">{{ site.region }} · {{ site.land_type }}</span>
+                  <h2 class="inspector-title">{{ site.site_name }}</h2>
+                </div>
+                <div class="score-orb" [attr.data-tier]="siteTier(site.total_score)">
+                  <span class="score-orb-val tabular-nums">{{ site.total_score !== null ? (site.total_score | number:'1.1-1') : '—' }}</span>
+                  <span class="score-orb-sub">/ 100</span>
+                </div>
+              </div>
+
+              <div class="inspector-badges">
+                <app-tier-badge [score]="site.total_score" [category]="site.category" />
+                @if (store.selectedSiteDetail(); as detail) {
+                  @if (detail.rank !== null) {
+                    <span class="rank-pill tabular-nums">
+                      Rank #{{ detail.rank }} of {{ detail.total_ranked }}
+                    </span>
+                  }
+                }
+              </div>
+
+              <div class="geo-telemetry mono">
+                <span>{{ formatCoords(site.latitude, site.longitude) }}</span>
+                <span>{{ site.elevation_m | number }} m elev</span>
+              </div>
+            </div>
+
+            <div class="inspector-actions">
+              <button
+                type="button"
+                class="si-btn si-btn-sm"
+                [class.si-btn-dark]="store.isComparing(site.site_id)"
+                [class.si-btn-primary]="!store.isComparing(site.site_id)"
+                (click)="store.toggleCompare(site.site_id)"
+              >
+                @if (store.isComparing(site.site_id)) {
+                  <app-icon name="check" [size]="14" />
+                  <span>In Comparison</span>
+                } @else {
+                  <app-icon name="plus" [size]="14" />
+                  <span>Add to Comparison</span>
+                }
+              </button>
+              @if (store.compareIds().length >= 2) {
+                <a routerLink="/compare" class="si-btn si-btn-secondary si-btn-sm">
+                  Compare ({{ store.compareIds().length }})
+                </a>
+              }
+            </div>
+
+            <div class="attr-grid">
+              <div class="attr-cell">
+                <span class="attr-label">Land Area</span>
+                <strong class="tabular-nums">{{ site.area_sqm | number }} m²</strong>
+              </div>
+              <div class="attr-cell">
+                <span class="attr-label">Est. Cap. (indicative)</span>
+                <strong class="tabular-nums">{{ capacityMw(site.area_sqm) | number:'1.2-2' }} MW</strong>
+              </div>
+              <div class="attr-cell">
+                <span class="attr-label">Irradiance</span>
+                <strong class="tabular-nums">{{ site.solar_irradiance_kwh }} kWh/m²/d</strong>
+              </div>
+              <div class="attr-cell">
+                <span class="attr-label">Grid Distance</span>
+                <strong class="tabular-nums">{{ site.grid_distance_km }} km</strong>
+              </div>
+              <div class="attr-cell">
+                <span class="attr-label">Terrain Slope</span>
+                <strong class="tabular-nums">{{ site.slope_degrees }}°</strong>
+              </div>
+              <div class="attr-cell">
+                <span class="attr-label">Road Access</span>
+                <strong class="tabular-nums">{{ site.road_distance_km }} km</strong>
+              </div>
+            </div>
+
+            <div class="breakdown-section">
+              <div class="breakdown-head">
+                <h3 class="si-module-title">Weighted Score Breakdown</h3>
+                @if (site.analyzed_at) {
+                  <span class="mono analyzed-stamp">{{ site.analyzed_at }}</span>
+                }
+              </div>
+
+              @if (store.detailLoading()) {
+                <div class="breakdown-skeletons">
+                  @for (i of [1, 2, 3, 4, 5]; track i) {
+                    <div class="si-skeleton skel-row"></div>
+                  }
+                </div>
+              } @else if (store.detailError()) {
+                <div class="detail-err">{{ store.detailError() }}</div>
+              } @else {
+                @if (store.selectedSiteDetail(); as detail) {
+                  <div class="breakdown-list">
+                    @for (row of detail.breakdown; track row.factor) {
+                      <div class="bd-item">
+                        <div class="bd-top">
+                          <span class="bd-name">{{ factorMeta[row.factor].label }}</span>
+                          <span class="bd-contrib mono">
+                            +{{ row.contribution | number:'1.1-2' }} pts
+                          </span>
+                        </div>
+                        <div class="bd-track">
+                          <div class="bd-fill" [style.width.%]="row.score"></div>
+                        </div>
+                        <div class="bd-meta tabular-nums">
+                          <span>{{ row.raw_value | number:'1.0-2' }} {{ row.unit }}</span>
+                          <span>Score {{ row.score | number:'1.1-1' }} · Wt {{ row.weight * 100 | number:'1.0-0' }}%</span>
+                        </div>
+                      </div>
+                    }
+                  </div>
+                }
+              }
+            </div>
+          </div>
+        } @else {
+          <div class="explorer-list-shell">
+            <div class="explorer-head">
+              <div>
+                <h2 class="si-module-title">Site Explorer</h2>
+                <span class="explorer-count tabular-nums">
+                  {{ store.filteredSites().length }} of {{ store.sites().length }} sites
+                  @if (store.previewPolygon()) {
+                    <span class="poly-tag">Polygon</span>
+                  }
+                </span>
+              </div>
+              <button
+                type="button"
+                class="si-btn si-btn-xs"
+                [class.si-btn-dark]="filtersExpanded()"
+                [class.si-btn-secondary]="!filtersExpanded()"
+                (click)="filtersExpanded.set(!filtersExpanded())"
+              >
+                Filters{{ store.activeFilterCount() ? ' (' + store.activeFilterCount() + ')' : '' }}
+              </button>
+            </div>
+
+            @if (filtersExpanded()) {
+              <div class="filter-drawer">
+                <div class="filter-row">
+                  <label class="filter-field">
+                    <span>Region</span>
+                    <select
+                      class="si-select si-select-sm"
+                      [ngModel]="store.filters().region"
+                      (ngModelChange)="setRegion($event)"
+                    >
+                      <option value="">All regions</option>
+                      @for (r of store.regions(); track r) {
+                        <option [value]="r">{{ r }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label class="filter-field">
+                    <span>Land Type</span>
+                    <select
+                      class="si-select si-select-sm"
+                      [ngModel]="store.filters().land_type"
+                      (ngModelChange)="setLandType($event)"
+                    >
+                      <option value="">All types</option>
+                      @for (lt of store.landTypes(); track lt) {
+                        <option [value]="lt">{{ lt }}</option>
+                      }
+                    </select>
+                  </label>
+                </div>
+
+                <div class="filter-row">
+                  <label class="filter-field">
+                    <span>Min Score</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      class="si-input si-input-sm"
+                      [ngModel]="store.filters().min_score"
+                      (ngModelChange)="setMinScore($event)"
+                      placeholder="0"
+                    />
+                  </label>
+                  <label class="filter-field">
+                    <span>Max Score</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      class="si-input si-input-sm"
+                      [ngModel]="store.filters().max_score"
+                      (ngModelChange)="setMaxScore($event)"
+                      placeholder="100"
+                    />
+                  </label>
+                </div>
+
+                <div class="filter-footer">
+                  <button
+                    type="button"
+                    class="si-btn si-btn-xs si-btn-ghost"
+                    (click)="store.resetFilters()"
+                  >
+                    Clear filters
+                  </button>
+                  <div class="export-group">
+                    <button
+                      type="button"
+                      class="si-btn si-btn-xs si-btn-secondary"
+                      (click)="store.exportFiltered('csv')"
+                    >
+                      CSV
+                    </button>
+                    <button
+                      type="button"
+                      class="si-btn si-btn-xs si-btn-secondary"
+                      (click)="store.exportFiltered('json')"
+                    >
+                      JSON
+                    </button>
+                  </div>
+                </div>
+              </div>
+            }
+
+            <div class="sort-bar">
+              <select
+                class="si-select si-select-sm sort-select"
+                [ngModel]="store.filters().sort_by"
+                (ngModelChange)="setSortBy($event)"
+                aria-label="Sort sites by"
+              >
+                @for (opt of sortOptions; track opt.value) {
+                  <option [value]="opt.value">Sort: {{ opt.label }}</option>
+                }
+              </select>
+              <button
+                type="button"
+                class="si-btn si-btn-xs si-btn-secondary"
+                (click)="toggleSortOrder()"
+                [attr.aria-label]="'Sort order: ' + store.filters().order"
+              >
+                <app-icon [name]="store.filters().order === 'desc' ? 'arrow-down' : 'arrow-up'" [size]="13" />
+                <span>{{ store.filters().order === 'desc' ? 'High' : 'Low' }}</span>
+              </button>
+            </div>
+
+            <div class="site-list">
+              @if (store.filteredSites().length === 0) {
+                <div class="list-empty">
+                  <p>No sites match the active filters.</p>
+                  <button
+                    type="button"
+                    class="si-btn si-btn-xs si-btn-secondary"
+                    (click)="store.resetFilters()"
+                  >
+                    Reset Filters
+                  </button>
+                </div>
+              } @else {
+                @for (site of store.filteredSites(); track site.site_id) {
+                  <div class="site-card">
+                    <button type="button" class="site-card-main" (click)="focusSite(site)">
+                      <span class="site-card-title">{{ site.site_name }}</span>
+                      <span class="site-card-sub">{{ site.region }} · {{ site.land_type }}</span>
+                      <span class="site-card-metrics tabular-nums">
+                        <span>{{ site.solar_irradiance_kwh }} kWh</span>
+                        <span>·</span>
+                        <span>{{ site.grid_distance_km }} km grid</span>
+                        <span>·</span>
+                        <span>{{ capacityMw(site.area_sqm) | number:'1.1-1' }} MW</span>
+                      </span>
+                    </button>
+                    <div class="site-card-right">
+                      <app-tier-badge [score]="site.total_score" [category]="site.category" [showScore]="true" />
+                      <button
+                        type="button"
+                        class="compare-mini-btn"
+                        [class.is-added]="store.isComparing(site.site_id)"
+                        (click)="store.toggleCompare(site.site_id)"
+                      >
+                        {{ store.isComparing(site.site_id) ? 'Selected' : '+ Compare' }}
+                      </button>
+                    </div>
+                  </div>
+                }
+              }
+            </div>
+          </div>
+        }
+      </aside>
+    </div>
+  }
+</div>

@@ -1,0 +1,138 @@
+/* ==========================================================================
+   SOLAR INTELLIGENCE — HELIOS FIELD ATLAS DESIGN TOKENS
+   4px / 8px spatial grid · WCAG AA verified contrast
+   ========================================================================== */
+
+:root {
+  /* Core Surfaces & Neutrals */
+  --si-bg-canvas: #f5f5f0;
+  --si-bg-surface: #ffffff;
+  --si-bg-surface-muted: #eeefe9;
+  --si-bg-surface-subtle: #fafaf7;
+  --si-bg-dark: #111c18;
+  --si-bg-dark-elevated: #1a2a24;
+  --si-bg-dark-hover: #23372f;
+  --si-map-bg: #e7ebe5;
+
+  /* Brand & Restrained Solar Accent */
+  --si-accent: #b85d0b;
+  --si-accent-hover: #9a4c07;
+  --si-accent-soft: #fdf2e4;
+  --si-accent-border: #efc690;
+  --si-accent-text: #874006;
+
+  --si-green: #126b47;
+  --si-green-hover: #0e5739;
+  --si-green-soft: #e0f1e9;
+  --si-green-soft-hover: #cfe8dc;
+  --si-lime: #c4df7d;
+  --si-lime-muted: rgba(196, 223, 125, 0.14);
+
+  /* Typography Colors (WCAG AA >= 4.5:1 on their target surfaces) */
+  --si-text-primary: #141b18;
+  --si-text-secondary: #48544e;
+  --si-text-muted: #5b6761;
+  --si-text-on-dark: #f3f5f1;
+  --si-text-on-dark-muted: #a6b7af;
+  --si-text-on-dark-subtle: #90a49b;
+
+  /* Borders & Dividers */
+  --si-border: #dfdfD7;
+  --si-border-strong: #c2c5ba;
+  --si-border-hover: #9da397;
+  --si-border-dark: rgba(255, 255, 255, 0.11);
+
+  /* Semantic Status & Suitability Tiers (AA-compliant pill text) */
+  --si-tier-excellent: #0e583a;
+  --si-tier-excellent-fill: #126b47;
+  --si-tier-excellent-bg: #dcf2e7;
+  --si-tier-excellent-border: #9ed6bb;
+
+  --si-tier-good: #0e5b52;
+  --si-tier-good-fill: #11786b;
+  --si-tier-good-bg: #dff3f0;
+  --si-tier-good-border: #9cd6ce;
+
+  --si-tier-fair: #874006;
+  --si-tier-fair-fill: #c77d1a;
+  --si-tier-fair-bg: #fef3db;
+  --si-tier-fair-border: #edd093;
+
+  --si-tier-poor: #991b1b;
+  --si-tier-poor-fill: #c93b3b;
+  --si-tier-poor-bg: #feeaea;
+  --si-tier-poor-border: #f3b6b6;
+
+  --si-tier-unscored: #47524c;
+  --si-tier-unscored-fill: #6b7570;
+  --si-tier-unscored-bg: #eceee9;
+  --si-tier-unscored-border: #cdd4cd;
+
+  --si-warning: #b85d0b;
+  --si-warning-bg: #fef3db;
+  --si-warning-text: #874006;
+  --si-error: #b91c1c;
+  --si-error-text: #991b1b;
+  --si-error-bg: #feeaea;
+  --si-success: #126b47;
+  --si-success-bg: #dcf2e7;
+
+  /* Typography Scale & Weights */
+  --si-font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --si-font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --si-weight-regular: 400;
+  --si-weight-medium: 500;
+  --si-weight-semibold: 600;
+  --si-weight-bold: 700;
+
+  --si-text-xs: 0.75rem;      /* 12px */
+  --si-text-sm: 0.8125rem;    /* 13px */
+  --si-text-base: 0.875rem;   /* 14px */
+  --si-text-md: 1rem;         /* 16px */
+  --si-text-lg: 1.125rem;     /* 18px */
+  --si-text-xl: 1.5rem;       /* 24px */
+  --si-text-2xl: 1.875rem;    /* 30px */
+
+  /* Spacing Scale (4px / 8px base) */
+  --si-space-1: 4px;
+  --si-space-2: 8px;
+  --si-space-3: 12px;
+  --si-space-4: 16px;
+  --si-space-5: 20px;
+  --si-space-6: 24px;
+  --si-space-8: 32px;
+  --si-space-10: 40px;
+
+  /* Radii (crisp, architectural) */
+  --si-radius-xs: 3px;
+  --si-radius-sm: 4px;
+  --si-radius-md: 6px;
+  --si-radius-lg: 8px;
+  --si-radius-xl: 10px;
+  --si-radius-pill: 999px;
+
+  /* Elevation (restrained hairline + subtle drop only on floating layers) */
+  --si-shadow-xs: 0 1px 2px rgba(20, 27, 24, 0.04);
+  --si-shadow-sm: 0 1px 3px rgba(20, 27, 24, 0.06), 0 1px 2px rgba(20, 27, 24, 0.03);
+  --si-shadow-md: 0 4px 12px -2px rgba(20, 27, 24, 0.1), 0 1px 3px rgba(20, 27, 24, 0.05);
+  --si-shadow-float: 0 12px 28px -6px rgba(17, 28, 24, 0.22), 0 2px 6px rgba(17, 28, 24, 0.08);
+
+  /* Focus Ring */
+  --si-focus-ring: 0 0 0 3px rgba(184, 93, 11, 0.18);
+
+  /* Layout & Layering */
+  --si-sidebar-width: 244px;
+  --si-topbar-height: 56px;
+  --si-z-topbar: 900;
+  --si-z-sidebar: 1200;
+  --si-z-backdrop: 1400;
+  --si-z-drawer: 1500;
+  --si-z-modal: 2000;
+  --si-z-toast: 2500;
+
+  /* Motion */
+  --si-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --si-duration-fast: 130ms;
+  --si-duration-base: 200ms;
+}

@@ -1,0 +1,178 @@
+<div class="analytics-page">
+  <header class="page-header">
+    <div>
+      <span class="si-label">Portfolio Intelligence</span>
+      <h1 class="si-page-title">Suitability Analytics</h1>
+      <p class="si-page-subtitle">
+        Slice statistical distributions, factor weights, and land-type benchmarks across your portfolio.
+      </p>
+    </div>
+    <div class="header-actions">
+      <button
+        type="button"
+        class="si-btn si-btn-secondary si-btn-sm"
+        [disabled]="filteredSites().length === 0"
+        (click)="exportSlice('csv')"
+      >
+        <app-icon name="download" [size]="14" />
+        <span>Export Slice CSV</span>
+      </button>
+      <button
+        type="button"
+        class="si-btn si-btn-secondary si-btn-sm"
+        [disabled]="filteredSites().length === 0"
+        (click)="exportSlice('json')"
+      >
+        <app-icon name="download" [size]="14" />
+        <span>Export Slice JSON</span>
+      </button>
+    </div>
+  </header>
+
+  @if (store.loadState() === 'loading') {
+    <app-state-panel mode="loading" />
+  } @else if (store.loadState() === 'error') {
+    <app-state-panel
+      mode="error"
+      [message]="store.errorMessage()"
+      [connectionStatus]="store.connectionState()"
+      (retry)="store.loadPortfolio(true)"
+    />
+  } @else if (store.loadState() === 'empty') {
+    <app-state-panel mode="empty" />
+  } @else {
+    <section class="filter-bar si-surface" aria-label="Analytics filters">
+      <div class="filter-controls">
+        <label class="ctrl-field">
+          <span>Region</span>
+          <select class="si-select si-select-sm" [ngModel]="localRegion()" (ngModelChange)="localRegion.set($event)">
+            <option value="">All regions ({{ store.regions().length }})</option>
+            @for (r of store.regions(); track r) {
+              <option [value]="r">{{ r }}</option>
+            }
+          </select>
+        </label>
+
+        <label class="ctrl-field">
+          <span>Land Type</span>
+          <select class="si-select si-select-sm" [ngModel]="localLandType()" (ngModelChange)="localLandType.set($event)">
+            <option value="">All land types ({{ store.landTypes().length }})</option>
+            @for (lt of store.landTypes(); track lt) {
+              <option [value]="lt">{{ lt }}</option>
+            }
+          </select>
+        </label>
+
+        <label class="ctrl-field">
+          <span>Suitability Tier</span>
+          <select class="si-select si-select-sm" [ngModel]="localTier()" (ngModelChange)="localTier.set($event)">
+            <option value="all">All tiers</option>
+            <option value="excellent">Excellent (≥ 80)</option>
+            <option value="good_plus">Good or better (≥ 60)</option>
+            <option value="fair_below">Fair &amp; below (&lt; 60)</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="filter-meta">
+        <span class="tabular-nums">
+          Analyzing <strong>{{ filteredSites().length }}</strong> of {{ store.sites().length }} sites
+        </span>
+        @if (hasLocalFilters()) {
+          <button type="button" class="si-btn si-btn-xs si-btn-ghost" (click)="clearLocalFilters()">
+            Clear Filters
+          </button>
+        }
+      </div>
+    </section>
+
+    @if (filteredSites().length === 0) {
+      <app-state-panel
+        mode="empty"
+        emptyTitle="No sites match your analytics filter"
+        emptyDescription="Broaden the region, land type, or suitability tier filter to inspect charts."
+        [showImportAction]="false"
+        [showClearFilterAction]="true"
+        (clearFilters)="clearLocalFilters()"
+      />
+    } @else {
+      <section class="telemetry-ribbon" aria-label="Filtered statistics summary">
+        <div class="tel-cell">
+          <span class="tel-label">Scored Sites</span>
+          <strong class="tabular-nums">{{ stats().scored_sites }} / {{ stats().total_sites }}</strong>
+        </div>
+        <div class="tel-cell">
+          <span class="tel-label">Mean Score</span>
+          <strong class="tabular-nums">{{ stats().average_score | number:'1.2-2' }}</strong>
+        </div>
+        <div class="tel-cell">
+          <span class="tel-label">Median Score</span>
+          <strong class="tabular-nums">{{ stats().median_score | number:'1.2-2' }}</strong>
+        </div>
+        <div class="tel-cell">
+          <span class="tel-label">Score Range</span>
+          <strong class="tabular-nums">{{ stats().min_score | number:'1.1-1' }} – {{ stats().max_score | number:'1.1-1' }}</strong>
+        </div>
+        <div class="tel-cell">
+          <span class="tel-label">Std. Deviation (<span class="sigma-sym">σ</span>)</span>
+          <strong class="tabular-nums">{{ stats().std_dev | number:'1.2-2' }}</strong>
+        </div>
+      </section>
+
+      <section class="charts-grid">
+        <article class="si-surface chart-card span-7">
+          <div class="chart-head">
+            <h2 class="si-module-title">Scoring Criteria Contribution</h2>
+            <p class="chart-sub">Unweighted factor averages vs. weighted point contribution</p>
+          </div>
+          <app-echarts-box [option]="criteriaOption()" [height]="270" ariaLabel="Scoring criteria contribution" />
+        </article>
+
+        <article class="si-surface-recessed chart-card span-5">
+          <div class="chart-head">
+            <h2 class="si-module-title">Category Breakdown</h2>
+            <p class="chart-sub">Share of sites by suitability tier</p>
+          </div>
+          <app-echarts-box [option]="categoryDonutOption()" [height]="270" ariaLabel="Suitability category distribution" />
+        </article>
+
+        <article class="si-surface chart-card span-6">
+          <div class="chart-head">
+            <h2 class="si-module-title">Land Type Performance</h2>
+            <p class="chart-sub">Average suitability score grouped by land classification</p>
+          </div>
+          <app-echarts-box [option]="landTypeOption()" [height]="290" ariaLabel="Land type suitability performance" />
+        </article>
+
+        <article class="si-surface chart-card span-6">
+          <div class="chart-head">
+            <h2 class="si-module-title">Suitability Score Distribution</h2>
+            <p class="chart-sub">Frequency across 10-point score intervals</p>
+          </div>
+          <app-echarts-box [option]="histogramOption()" [height]="290" ariaLabel="Suitability score histogram" />
+        </article>
+
+        <article class="si-surface chart-card span-6">
+          <div class="chart-head">
+            <h2 class="si-module-title">Regional Suitability Comparison</h2>
+            <p class="chart-sub">Mean and peak suitability across geographic regions</p>
+          </div>
+          <app-echarts-box [option]="regionOption()" [height]="280" ariaLabel="Regional suitability comparison" />
+        </article>
+
+        <article class="si-surface chart-card span-6">
+          <div class="chart-head">
+            <h2 class="si-module-title">Top Performing Sites</h2>
+            <p class="chart-sub">Click any bar to inspect the parcel in Map Explorer</p>
+          </div>
+          <app-echarts-box
+            [option]="topLeaderboardOption()"
+            [height]="280"
+            ariaLabel="Top performing solar sites"
+            (chartClick)="onLeaderboardClick($event)"
+          />
+        </article>
+      </section>
+    }
+  }
+</div>
